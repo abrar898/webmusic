@@ -10,62 +10,58 @@ from .models import Playlist, UserProfile
 from .search_utils import search_songs
 from django.db.models import Q
 from .forms import PlaylistForm, UserRegistrationForm, UserLoginForm
+from django.utils.http import url_has_allowed_host_and_scheme
 
+
+def _safe_next(request):
+    nxt = request.POST.get('next') or request.GET.get('next')
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return nxt
+    return None
+
+
+@login_required
 def create_playlist(request):
+    songs = Song.objects.select_related("artist")
     if request.method == "POST":
-        playlist_name = request.POST.get("playlist_name")
-        selected_songs = request.POST.getlist("selected_songs")
-        
-        if playlist_name:
-            # Create the playlist
-            try:
-                # Check if user is authenticated
-                if request.user.is_authenticated:
-                    playlist = Playlist.objects.create(
-                        name=playlist_name,
-                        user=request.user
-                    )
-                else:
-                    # For anonymous users, create a playlist with a default user or handle differently
-                    from django.contrib.auth.models import User
-                    default_user = User.objects.first()  # Get the first user as default
-                    if default_user:
-                        playlist = Playlist.objects.create(
-                            name=playlist_name,
-                            user=default_user
-                        )
-                    else:
-                        # If no users exist, redirect with an error message
-                        return render(request, "create_playlist.html", {
-                            "songs": Song.objects.all(),
-                            "playlists": Playlist.objects.all(),
-                            "error": "Failed to create playlist. Please log in first."
-                        })
-                
-                # Add selected songs to the playlist
-                if selected_songs:
-                    songs = Song.objects.filter(id__in=selected_songs)
-                    playlist.songs.add(*songs)
-                
-                return redirect('playlist_detail', playlist_id=playlist.id)
-            except Exception as e:
-                # Handle errors gracefully
-                return render(request, "create_playlist.html", {
-                    "songs": Song.objects.all(),
-                    "playlists": Playlist.objects.all(),
-                    "error": f"Failed to create playlist: {str(e)}"
-                })
-    
-    # For GET request, show the song selection interface
-    songs = Song.objects.all()
-    playlists = Playlist.objects.all()
-    
-    return render(request, "create_playlist.html", {"songs": songs, "playlists": playlists})
+        playlist_name = (request.POST.get("playlist_name") or "").strip()
+        if not playlist_name:
+            return render(request, "create_playlist.html", {"songs": songs, "error": "Give your playlist a name."})
+        playlist = Playlist.objects.create(
+            name=playlist_name,
+            description=request.POST.get("description", "").strip(),
+            user=request.user,
+        )
+        selected = request.POST.getlist("selected_songs")
+        if selected:
+            playlist.songs.add(*Song.objects.filter(id__in=selected))
+        messages.success(request, f'Created "{playlist.name}".')
+        return redirect("playlist_detail", playlist_id=playlist.id)
+    return render(request, "create_playlist.html", {"songs": songs})
 
+
+@login_required
+@require_POST
+def delete_playlist(request, playlist_id):
+    playlist = get_object_or_404(Playlist, id=playlist_id, user=request.user)
+    playlist.delete()
+    messages.info(request, f'Deleted "{playlist.name}".')
+    return redirect("library_playlists")
+
+
+@login_required
+@require_POST
+def remove_from_playlist(request, playlist_id, song_id):
+    playlist = get_object_or_404(Playlist, id=playlist_id, user=request.user)
+    playlist.songs.remove(song_id)
+    return redirect("playlist_detail", playlist_id=playlist.id)
+
+
+@login_required
 def add_to_playlist(request):
     if request.method == "POST":
         data = json.loads(request.body)
-        playlist = get_object_or_404(Playlist, id=data["playlist_id"])
+        playlist = get_object_or_404(Playlist, id=data["playlist_id"], user=request.user)
         songs = Song.objects.filter(id__in=data["songs"])
         
         playlist.songs.add(*songs)
@@ -76,15 +72,15 @@ def add_to_playlist(request):
 
 
 def playlist_detail(request, playlist_id):
-    playlist = get_object_or_404(Playlist, id=playlist_id)  # Fetch user's playlist
-    songs = playlist.songs.all()  # Get all songs in the playlist
+    playlist = get_object_or_404(Playlist, id=playlist_id)
+    songs = playlist.songs.select_related('artist', 'album')
     context = {
         'playlist': playlist,
         'songs': songs,
-        'playlists': Playlist.objects.all(),  # Add all playlists for sidebar
-        'categories': Category.objects.all(),  # Keep categories for the sidebar
+        'all_songs': Song.objects.select_related('artist').exclude(id__in=songs.values('id')),
     }
     return render(request, 'playlist_detail.html', context)
+
 
 def user_playlists(request):
     search_query = request.GET.get('search', '')
@@ -99,14 +95,16 @@ def user_playlists(request):
     else:
         songs = Song.objects.all()
     context = {
-        'songs': Song.objects.all(),
-        'playlists': Playlist.objects.all(),
+        'songs': Song.objects.select_related('artist', 'album').order_by('-play_count'),
+        'new_songs': Song.objects.select_related('artist').order_by('-created_at')[:6],
+        'playlists': Playlist.objects.prefetch_related('songs').order_by('-updated_at')[:8],
         'categories': Category.objects.all(),
         'artists': Artist.objects.all(),
+        'albums': Album.objects.select_related('artist').order_by('-release_date'),
     }
     return render(request, 'song_list.html', context)
 
-# @login_required(login_url='song_list')
+# @login_required
 def liked_songs_view(request):
     if request.user.is_authenticated:
         liked_songs = Song.objects.filter(likes=request.user)
@@ -125,20 +123,23 @@ def liked_songs_view(request):
 
 # @login_required(login_url='login') 
 def library_view(request):
+    if request.user.is_authenticated:
+        playlists = Playlist.objects.filter(user=request.user)
+    else:
+        playlists = Playlist.objects.filter(user__username='demo')
     context = {
-        'playlists': Playlist.objects.all(),  # Show all playlists to all users
+        'playlists': playlists.prefetch_related('songs'),
         'artists': Artist.objects.all(),
-        'albums': Album.objects.all(),
-        'songs': Song.objects.all(),
-        'categories': Category.objects.all(),  # Keep categories for the sidebar
+        'albums': Album.objects.select_related('artist'),
+        'active_tab': 'all',
     }
     return render(request, 'library.html', context)
 
-# @login_required(login_url='login')
+
+@login_required
 def playlists_view(request):
     context = {
-        'playlists': Playlist.objects.filter(user=request.user),
-        'categories': Category.objects.all(),
+        'playlists': Playlist.objects.filter(user=request.user).prefetch_related('songs'),
         'active_tab': 'playlists',
     }
     return render(request, 'library_playlists.html', context)
@@ -173,7 +174,7 @@ def albums_view(request):
     }
     return render(request, 'library_albums.html', context)
 
-@login_required(login_url='song_list')
+@login_required
 def favorites_view(request):
     # Assuming songs can be liked by users
     liked_songs = Song.objects.filter(likes=request.user)
@@ -184,7 +185,7 @@ def favorites_view(request):
     }
     return render(request, 'library_favorites.html', context)
 
-@login_required(login_url='song_list')
+@login_required
 def downloaded_view(request):
     # This is a placeholder - implement based on your downloaded content tracking
     # For example, if you have a Downloaded model or field
@@ -210,38 +211,22 @@ def search_list(request):
     return render(request, 'index.html', context)
 
 
+@login_required
+@require_POST
 def add_song_to_playlist(request):
-    if request.method == "POST":
-        playlist_id = request.POST.get("playlist_id")
-        selected_songs = request.POST.getlist("selected_songs")
-        
-        if not playlist_id or not selected_songs:
-            return render(request, "create_playlist.html", {
-                "songs": Song.objects.all(),
-                "playlists": Playlist.objects.all(),
-                "error": "Please select a playlist and at least one song"
-            })
-        
-        try:
-            playlist = get_object_or_404(Playlist, id=playlist_id)
-            songs = Song.objects.filter(id__in=selected_songs)
-            
-            playlist.songs.add(*songs)
-            return redirect('playlist_detail', playlist_id=playlist.id)
-        except Exception as e:
-            return render(request, "create_playlist.html", {
-                "songs": Song.objects.all(),
-                "playlists": Playlist.objects.all(),
-                "error": f"Failed to add songs to playlist: {str(e)}"
-            })
-    
-    # If it's a GET request, redirect to create_playlist
-    return redirect('create_playlist')
+    playlist = get_object_or_404(Playlist, id=request.POST.get("playlist_id"), user=request.user)
+    selected = request.POST.getlist("selected_songs")
+    if selected:
+        playlist.songs.add(*Song.objects.filter(id__in=selected))
+        messages.success(request, f'Added to "{playlist.name}".')
+    nxt = request.POST.get("next")
+    if nxt and nxt.startswith("/"):
+        return redirect(nxt)
+    return redirect("playlist_detail", playlist_id=playlist.id)
 
 
-# New category page views
 def new_releases_view(request):
-    songs = Song.objects.all().order_by('-created_at')[:20]  # Get latest songs
+    songs = Song.objects.select_related('artist', 'album').order_by('-created_at')[:20]  # Get latest songs
     playlists = Playlist.objects.all()
     categories = Category.objects.all()
     
@@ -254,31 +239,27 @@ def new_releases_view(request):
     return render(request, 'new_releases.html', context)
 
 def events_view(request):
-    playlists = Playlist.objects.all()
-    categories = Category.objects.all()
-    
-    context = {
-        'playlists': playlists,
-        'categories': categories,
-        'page_title': 'Events'
-    }
-    return render(request, 'events.html', context)
+    """Static sample listings so the page has something to show."""
+    import datetime
+    today = datetime.date.today()
+    rows = [
+        ("Neon Harbor", "The Electric Hall", "Berlin", 6, 35, "bg-gradient-to-br from-sky-600 to-cyan-400"),
+        ("Mira Vale", "Paper Moon Lounge", "Lisbon", 13, 22, "bg-gradient-to-br from-violet-600 to-pink-400"),
+        ("The Quiet Hours", "Blue Note Room", "New York", 20, 48, "bg-gradient-to-br from-amber-600 to-yellow-400"),
+        ("Kofi Lane", "Sunset Arena", "Accra", 27, 30, "bg-gradient-to-br from-rose-600 to-orange-400"),
+        ("Static Bloom", "Tide Gallery", "Reykjavik", 34, 18, "bg-gradient-to-br from-teal-700 to-emerald-400"),
+        ("Neon Harbor", "Warehouse 9", "Tokyo", 41, 40, "bg-gradient-to-br from-indigo-600 to-sky-400"),
+    ]
+    events = []
+    for artist, venue, city, days, price, bg in rows:
+        d = today + datetime.timedelta(days=days)
+        events.append({"artist": artist, "venue": venue, "city": city, "price": price, "bg": bg,
+                       "month": d.strftime("%b"), "day": d.day})
+    return render(request, 'events.html', {'events': events, 'page_title': 'Events'})
 
-# def charts_view(request):
-#     songs = Song.objects.all().order_by('-play_count')[:20]  # Get most played songs
-#     playlists = Playlist.objects.all()
-#     categories = Category.objects.all()
-    
-#     context = {
-#         'songs': songs,
-#         'playlists': playlists,
-#         'categories': categories,
-#         'page_title': 'Charts'
-#     }
-#     return render(request, 'charts.html', context)
 
 def for_you_view(request):
-    songs = Song.objects.all()
+    songs = Song.objects.select_related('artist', 'album').order_by('?')
     playlists = Playlist.objects.all()
     categories = Category.objects.all()
     
@@ -291,7 +272,7 @@ def for_you_view(request):
     return render(request, 'for_you.html', context)
 
 # @login_required
-@login_required(login_url='song_list')
+@login_required
 @require_POST
 def like_song(request):
     song_id = request.POST.get('song_id')
@@ -327,7 +308,7 @@ def like_song(request):
 
 def charts_view(request):
     # Use a regular order since play_count doesn't exist
-    songs = Song.objects.all()[:20]  # Get first 20 songs instead of ordering by play_count
+    songs = Song.objects.select_related('artist', 'album').order_by('-play_count')[:20]
     playlists = Playlist.objects.all()
     categories = Category.objects.all()
     
@@ -359,8 +340,8 @@ def user_signup(request):
             
             # Log the user in
             login(request, user)
-            messages.success(request, "Registration successful!")
-            return redirect('song_list')
+            messages.success(request, "Welcome to Pulse!")
+            return redirect(_safe_next(request) or 'user_playlists')
         else:
             for error in form.errors.values():
                 messages.error(request, error)
@@ -384,7 +365,7 @@ def user_login(request):
             if user is not None:
                 login(request, user)
                 messages.success(request, f"Welcome back, {user.username}!")
-                return redirect('song_list')
+                return redirect(_safe_next(request) or 'user_playlists')
         else:
             messages.error(request, "Invalid username or password.")
     else:
@@ -400,7 +381,7 @@ def user_login(request):
 def user_logout(request):
     logout(request)
     messages.info(request, "You have been logged out.")
-    return redirect('song_list')
+    return redirect('user_playlists')
 
 @login_required
 def profile_view(request):

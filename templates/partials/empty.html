@@ -1,0 +1,6 @@
+<div class="rounded-3xl border border-dashed border-line px-6 py-14 text-center">
+  <div class="mx-auto h-14 w-14 rounded-full bg-raised grid place-items-center text-xl text-zinc-400"><i class="fa-solid {{ icon|default:'fa-music' }}"></i></div>
+  <p class="mt-4 font-semibold">{{ title }}</p>
+  {% if text %}<p class="mt-1 text-sm text-zinc-400">{{ text }}</p>{% endif %}
+  {% if cta_url %}<a href="{{ cta_url }}" class="mt-5 btn-light">{{ cta }}</a>{% endif %}
+</div>

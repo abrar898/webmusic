@@ -1,0 +1,15 @@
+{% with songs=p.songs.all n=p.songs.count %}
+<a href="{% url 'playlist_detail' p.id %}" class="card block">
+  <div class="aspect-square w-full rounded-xl overflow-hidden bg-raised shadow-lg shadow-black/40 {% if n >= 4 %}grid grid-cols-2 grid-rows-2{% endif %}">
+    {% if n >= 4 %}
+      {% for s in songs|slice:":4" %}<img src="{% if s.image %}{{ s.image.url }}{% endif %}" alt="" loading="lazy" class="h-full w-full object-cover">{% endfor %}
+    {% elif n %}
+      {% with s=songs.0 %}<img src="{% if s.image %}{{ s.image.url }}{% endif %}" alt="" loading="lazy" class="h-full w-full object-cover">{% endwith %}
+    {% else %}
+      <div class="h-full grid place-items-center text-zinc-500 text-3xl"><i class="fa-solid fa-music"></i></div>
+    {% endif %}
+  </div>
+  <p class="mt-3 font-semibold truncate">{{ p.name }}</p>
+  <p class="text-sm text-zinc-400 truncate">{{ n }} song{{ n|pluralize }} · {{ p.user.username }}</p>
+</a>
+{% endwith %}

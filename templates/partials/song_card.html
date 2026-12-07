@@ -1,0 +1,8 @@
+{% load static %}
+<div class="card group" data-track data-id="{{ song.id }}" data-src="{{ song.audio_file.url }}" data-title="{{ song.title }}" data-artist="{{ song.artist.name }}"
+     data-cover="{% if song.image %}{{ song.image.url }}{% elif song.album.cover_image %}{{ song.album.cover_image.url }}{% endif %}">
+  <img src="{% if song.image %}{{ song.image.url }}{% elif song.album.cover_image %}{{ song.album.cover_image.url }}{% else %}{% static 'img/placeholder.svg' %}{% endif %}" alt="" loading="lazy" class="aspect-square w-full rounded-xl object-cover shadow-lg shadow-black/40">
+  <button type="button" class="card-play play-fab" data-play="{{ song.id }}" aria-label="Play {{ song.title }}"><i class="fa-solid fa-play"></i></button>
+  <p class="mt-3 font-semibold truncate">{{ song.title }}</p>
+  <a href="{% url 'artist_detail' song.artist.id %}" class="block text-sm text-zinc-400 hover:text-white truncate">{{ song.artist.name }}</a>
+</div>

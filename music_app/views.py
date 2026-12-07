@@ -1,4 +1,8 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
+from django.db.models import F
 from .forms import SongForm
 from .models import Category, Song, Artist, Album
 # from django.contrib.auth import authenticate
@@ -57,9 +61,10 @@ def logout_view(request):
     messages.success(request, "You have been logged out.")
     return redirect('login')  # Redirect to login page after logout
 
+@login_required
 def add_artist(request):
     if request.method == "POST":
-        form = ArtistForm(request.POST)
+        form = ArtistForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
             return redirect("upload_song")  
@@ -67,6 +72,7 @@ def add_artist(request):
         form = ArtistForm()
     return render(request, "add_artist.html", {"form": form})
 
+@login_required
 def add_album(request):
     if request.method == "POST":
         form = AlbumForm(request.POST, request.FILES)
@@ -77,6 +83,7 @@ def add_album(request):
         form = AlbumForm()
     return render(request, "add_album.html", {"form": form})
 
+@login_required
 def add_category(request):
     if request.method == "POST":
         form = CategoryForm(request.POST)
@@ -148,15 +155,16 @@ def song_list(request):
 
 
 
+@login_required
 def upload_song(request):
     if request.method == "POST":
         form = SongForm(request.POST, request.FILES)
         if form.is_valid():
             song = form.save(commit=False)
-            song.artist = request.user  # Assign logged-in user as artist
             song.save()
             form.save_m2m()  # Save many-to-many fields
-            return redirect('home')  
+            messages.success(request, f'"{song.title}" uploaded.')
+            return redirect('song_list')
     else:
         form = SongForm()
     
@@ -193,3 +201,19 @@ def category_detail(request, category_id):
         'songs': songs,
         'unique_artists': unique_artists[:10]  # Limit to 10 artists
     })
+
+@require_POST
+def record_play(request, song_id):
+    """Increment a song's play count when the player starts it."""
+    updated = Song.objects.filter(id=song_id).update(play_count=F("play_count") + 1)
+    return JsonResponse({"ok": bool(updated)})
+
+
+@login_required
+def download_song(request, song_id):
+    """Send the audio file as an attachment and remember the download."""
+    from django.http import FileResponse
+    song = get_object_or_404(Song, id=song_id)
+    song.downloaded_by.add(request.user)
+    ext = song.audio_file.name.rsplit(".", 1)[-1]
+    return FileResponse(song.audio_file.open("rb"), as_attachment=True, filename=f"{song.title} - {song.artist.name}.{ext}")

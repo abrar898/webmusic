@@ -1,0 +1,31 @@
+{% load static %}{# Args: song, n (row number), remove_from (optional playlist owned by user) #}
+<div class="track" role="button" tabindex="0" data-track data-id="{{ song.id }}" data-src="{{ song.audio_file.url }}"
+     data-title="{{ song.title }}" data-artist="{{ song.artist.name }}"
+     data-cover="{% if song.image %}{{ song.image.url }}{% elif song.album.cover_image %}{{ song.album.cover_image.url }}{% endif %}"
+     aria-label="Play {{ song.title }} by {{ song.artist.name }}">
+  <div class="num"><span>{{ n|default:'' }}</span><i class="fa-solid fa-play text-xs"></i><span class="eq"><i></i><i></i><i></i></span></div>
+  <div class="flex items-center gap-3 min-w-0">
+    <img src="{% if song.image %}{{ song.image.url }}{% elif song.album.cover_image %}{{ song.album.cover_image.url }}{% else %}{% static 'img/placeholder.svg' %}{% endif %}" alt="" loading="lazy" class="h-11 w-11 rounded-md object-cover shrink-0">
+    <div class="min-w-0">
+      <p class="title text-[15px] font-semibold truncate">{{ song.title }}</p>
+      <a href="{% url 'artist_detail' song.artist.id %}" class="text-[13px] text-zinc-400 hover:text-white hover:underline truncate block">{{ song.artist.name }}</a>
+    </div>
+  </div>
+  <div class="hidden md:block text-sm text-zinc-400 truncate">{{ song.album.name|default:'Single' }}</div>
+  <div class="hidden md:block text-sm text-zinc-500 tabular-nums text-right">{{ song.play_count|default:0 }} plays</div>
+  <div class="row-actions flex items-center gap-1 justify-end">
+    {% if song.id in liked_ids %}
+    <button type="button" class="like-btn no-play is-liked h-9 w-9 grid place-items-center rounded-full text-zinc-400 hover:text-white" data-like-id="{{ song.id }}" aria-pressed="true" aria-label="Unlike {{ song.title }}"><i class="fa-solid fa-heart"></i></button>
+    {% else %}
+    <button type="button" class="like-btn no-play h-9 w-9 grid place-items-center rounded-full text-zinc-400 hover:text-white" data-like-id="{{ song.id }}" aria-pressed="false" aria-label="Like {{ song.title }}"><i class="fa-regular fa-heart"></i></button>
+    {% endif %}
+    {% if user.is_authenticated %}
+    <a href="{% url 'download_song' song.id %}" class="no-play hidden sm:grid h-9 w-9 place-items-center rounded-full text-zinc-400 hover:text-white" aria-label="Download {{ song.title }}" title="Download"><i class="fa-solid fa-arrow-down text-sm"></i></a>
+    {% endif %}
+    {% if remove_from %}
+    <form method="post" action="{% url 'remove_from_playlist' remove_from.id song.id %}" class="no-play">{% csrf_token %}
+      <button class="h-9 w-9 grid place-items-center rounded-full text-zinc-400 hover:text-rose-400" aria-label="Remove {{ song.title }} from playlist" title="Remove"><i class="fa-solid fa-minus text-sm"></i></button>
+    </form>
+    {% endif %}
+  </div>
+</div>

@@ -32,7 +32,7 @@ class SongForm(forms.ModelForm):
 class ArtistForm(forms.ModelForm):
     class Meta:
         model = Artist
-        fields = ['name', 'bio']
+        fields = ['name', 'bio', 'image']
 
 class AlbumForm(forms.ModelForm):
     class Meta:

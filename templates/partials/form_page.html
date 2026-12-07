@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="pt-4 max-w-2xl">
+  <p class="text-xs font-bold uppercase tracking-widest text-accent-soft">{{ eyebrow|default:'Create' }}</p>
+  <h1 class="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">{% block heading %}{% endblock %}</h1>
+  {% block intro %}{% endblock %}
+  <form method="post" enctype="multipart/form-data" class="mt-8 rounded-3xl bg-panel border border-line p-5 sm:p-8 space-y-5">
+    {% csrf_token %}
+    {% include 'partials/form_fields.html' %}
+    <div class="flex flex-wrap gap-3 pt-2">
+      <button class="btn-accent !px-6 !py-3">{% block submit %}Save{% endblock %}</button>
+      <a href="{% url 'upload_song' %}" class="btn-ghost">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

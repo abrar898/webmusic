@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pulse-music
+    runtime: python
+    plan: free
+    buildCommand: ./build.sh
+    startCommand: gunicorn music.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      # Optional: add DATABASE_URL (Postgres) to keep accounts and playlists
+      # across redeploys. Without it the app uses SQLite seeded at build.

@@ -1,85 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Upload a New Song</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 20px;
-            background-color: #f8f9fa;
-        }
-
-        h2 {
-            text-align: center;
-            color: #343a40;
-        }
-
-        form {
-            max-width: 400px;
-            margin: 20px auto;
-            padding: 20px;
-            background-color: #fff;
-            border: 1px solid #dee2e6;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        }
-
-        button {
-            width: 100%;
-            padding: 10px;
-            background-color: #007bff;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background-color: #0056b3;
-        }
-
-        a {
-            display: block;
-            text-align: center;
-            margin: 10px 0;
-            color: #007bff;
-            text-decoration: none;
-        }
-
-        a:hover {
-            text-decoration: underline;
-        }
-
-        @media (max-width: 600px) {
-            body {
-                padding: 10px;
-            }
-
-            form {
-                padding: 15px;
-            }
-
-            button {
-                padding: 12px;
-            }
-        }
-    </style>
-</head>
-<body>
-    <h2>Upload a New Song</h2>
-    
-    <form method="POST" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Upload</button>
+{% extends 'base.html' %}
+{% block title %}Upload · Pulse{% endblock %}
+{% block content %}
+<section class="pt-4 grid lg:grid-cols-[1fr_320px] gap-8 items-start">
+  <div>
+    <p class="text-xs font-bold uppercase tracking-widest text-accent-soft">Share your sound</p>
+    <h1 class="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">Upload a song</h1>
+    <form method="post" enctype="multipart/form-data" class="mt-8 rounded-3xl bg-panel border border-line p-5 sm:p-8 space-y-5">
+      {% csrf_token %}
+      {% include 'partials/form_fields.html' %}
+      <div class="pt-2"><button class="btn-accent !px-6 !py-3"><i class="fa-solid fa-arrow-up-from-bracket"></i> Publish</button></div>
     </form>
-
-    <a href="{% url 'song_list' %}">View Songs</a>
-    <a href="{% url 'add_artist' %}">Add a new Artist</a>
-    <a href="{% url 'add_album' %}">Add a new Album</a>
-    <a href="{% url 'add_category' %}">Add a new Category</a>
-</body>
-</html>
+  </div>
+  <aside class="rounded-3xl bg-panel border border-line p-5 sm:p-6">
+    <p class="font-bold">Missing something?</p>
+    <p class="mt-1 text-sm text-zinc-400">Add the artist, album or genre first, then pick it here.</p>
+    <div class="mt-4 space-y-2">
+      <a href="{% url 'add_artist' %}" class="menu-item !bg-raised"><i class="fa-solid fa-microphone"></i>New artist</a>
+      <a href="{% url 'add_album' %}" class="menu-item !bg-raised"><i class="fa-solid fa-compact-disc"></i>New album</a>
+      <a href="{% url 'add_category' %}" class="menu-item !bg-raised"><i class="fa-solid fa-tag"></i>New genre</a>
+    </div>
+    <p class="mt-5 text-xs text-zinc-500">Accepted audio: MP3, WAV, OGG, M4A.</p>
+  </aside>
+</section>
+{% endblock %}
